@@ -2,21 +2,111 @@
 #include <HTTPClient.h>
 #include <HTTPUpdate.h>
 #include <WiFiClientSecure.h>
-#include "version.h"
+#include "version.h"   // FIRMWARE_VERSION dibuat otomatis oleh GitHub Actions
 
-// ---- GANTI BAGIAN INI -----
+// ---------- PENGATURAN ----------
 const char* ssid     = "MAKER 2026";
 const char* password = "Makerdotindo2026";
 
 const char* versionURL  = "https://raw.githubusercontent.com/refanrustoniputra-mats/Belajar-OTA/main/version.txt";
 const char* firmwareURL = "https://raw.githubusercontent.com/refanrustoniputra-mats/Belajar-OTA/main/firmware.bin";
 
-const unsigned long INTERVAL_CEK_UPDATE = 10UL * 60UL * 1000UL;
-const unsigned long INTERVAL_BACA_SENSOR = 5UL * 1000UL;
-// ---------------------------
+const unsigned long INTERVAL_BACA_SENSOR = 5UL * 1000UL;       // baca sensor tiap 5 detik
+const unsigned long INTERVAL_CEK_UPDATE  = 1UL * 60UL * 1000UL; // cek OTA tiap 1 menit (demo)
+// --------------------------------
 
-unsigned long waktuTerakhirCek = 0;
-unsigned long waktuTerakhirBaca = 0;
+// Data sensor dummy
+float kelembapanTanah = 55.0;  // %
+float levelAir        = 80.0;  // %
+float suhuUdara       = 29.0;  // °C
+float kelembapanUdara = 65.0;  // %
+
+unsigned long waktuBaca = 0;
+unsigned long waktuCek  = 0;
+
+// Geser nilai sedikit secara acak, tahan di batas min-max
+float geser(float nilai, float langkah, float minimum, float maksimum) {
+  float perubahan = random(-100, 101) / 100.0 * langkah;
+  nilai += perubahan;
+  if (nilai < minimum) nilai = minimum;
+  if (nilai > maksimum) nilai = maksimum;
+  return nilai;
+}
+
+void bacaSensorDummy() {
+  kelembapanTanah = geser(kelembapanTanah, 6.0, 10.0, 95.0);
+  levelAir        = geser(levelAir,        4.0,  5.0, 100.0);
+  suhuUdara       = geser(suhuUdara,       0.8, 24.0, 36.0);
+  kelembapanUdara = geser(kelembapanUdara, 2.0, 40.0, 95.0);
+}
+
+void tampilkanData() {
+  Serial.println("=================================");
+  Serial.print("Firmware           : V");
+  Serial.println(FIRMWARE_VERSION);
+  Serial.println("---------------------------------");
+  Serial.printf("Kelembapan tanah   : %.1f %%\n", kelembapanTanah);
+  Serial.printf("Level air penampung: %.1f %%\n", levelAir);
+  Serial.printf("Suhu udara         : %.1f C\n", suhuUdara);
+  Serial.printf("Kelembapan udara   : %.1f %%\n", kelembapanUdara);
+  Serial.println("=================================");
+}
+
+void lakukanUpdate() {
+  WiFiClientSecure client;
+  client.setInsecure();
+
+  Serial.println("Mendownload firmware.bin...");
+  httpUpdate.rebootOnUpdate(true);
+
+  t_httpUpdate_return hasil = httpUpdate.update(client, firmwareURL);
+
+  switch (hasil) {
+    case HTTP_UPDATE_FAILED:
+      Serial.printf("Update GAGAL (%d): %s\n",
+                    httpUpdate.getLastError(),
+                    httpUpdate.getLastErrorString().c_str());
+      break;
+    case HTTP_UPDATE_NO_UPDATES:
+      Serial.println("Tidak ada update.");
+      break;
+    case HTTP_UPDATE_OK:
+      Serial.println("Update BERHASIL, restart...");
+      break;
+  }
+}
+
+void cekVersiTerbaru() {
+  Serial.println("[OTA] Mengecek versi terbaru di GitHub...");
+
+  WiFiClientSecure client;
+  client.setInsecure();
+
+  HTTPClient http;
+  // "?t=" membantu menghindari cache lama dari GitHub
+  String url = String(versionURL) + "?t=" + String(millis());
+  http.begin(client, url);
+  int kode = http.GET();
+
+  if (kode == 200) {
+    String versiTerbaru = http.getString();
+    versiTerbaru.trim();
+    http.end();
+
+    Serial.print("[OTA] Versi di GitHub: V");
+    Serial.println(versiTerbaru);
+
+    if (versiTerbaru != FIRMWARE_VERSION) {
+      Serial.println("[OTA] Ada update baru! Mulai update...");
+      lakukanUpdate();
+    } else {
+      Serial.println("[OTA] Firmware sudah yang terbaru.");
+    }
+  } else {
+    Serial.printf("[OTA] Gagal cek versi, kode: %d\n", kode);
+    http.end();
+  }
+}
 
 void setup() {
   Serial.begin(115200);
@@ -25,123 +115,36 @@ void setup() {
   Serial.println();
   Serial.print("Menghubungkan ke WiFi");
   WiFi.begin(ssid, password);
-
   while (WiFi.status() != WL_CONNECTED) {
     delay(500);
     Serial.print(".");
   }
-
   Serial.println();
-  Serial.println("WiFi terhubung!");
-  Serial.print("IP Address: ");
+  Serial.print("WiFi terhubung, IP: ");
   Serial.println(WiFi.localIP());
 
-  Serial.print("Versi firmware saat ini: ");
+  Serial.print("Versi firmware: V");
   Serial.println(FIRMWARE_VERSION);
 
-  randomSeed(analogRead(0));
+  randomSeed(esp_random());
 
   cekVersiTerbaru();
-  waktuTerakhirCek = millis();
+  waktuCek = millis();
 }
 
 void loop() {
-  if (millis() - waktuTerakhirBaca >= INTERVAL_BACA_SENSOR) {
-    waktuTerakhirBaca = millis();
-    bacaSensor();
+  if (millis() - waktuBaca >= INTERVAL_BACA_SENSOR) {
+    waktuBaca = millis();
+    bacaSensorDummy();
+    tampilkanData();
   }
 
-  if (millis() - waktuTerakhirCek >= INTERVAL_CEK_UPDATE) {
-    waktuTerakhirCek = millis();
+  if (millis() - waktuCek >= INTERVAL_CEK_UPDATE) {
+    waktuCek = millis();
     if (WiFi.status() == WL_CONNECTED) {
       cekVersiTerbaru();
     } else {
-      Serial.println("WiFi terputus, skip cek update kali ini.");
+      Serial.println("[OTA] WiFi terputus, skip cek update.");
     }
-  }
-}
-
-void bacaSensor() {
-  float suhu = random(200, 350) / 10.0;
-  float kelembapan = random(400, 900) / 10.0;
-  int cahaya = random(0, 1024);
-  int kualitasUdara = random(50, 500); // dummy MQ-135, satuan ppm CO2-equivalent
-
-  Serial.println("---- Data Sensor ----");
-  Serial.print("Suhu          : ");
-  Serial.print(suhu);
-  Serial.println(" °C");
-  Serial.print("Kelembapan    : ");
-  Serial.print(kelembapan);
-  Serial.println(" %");
-  Serial.print("Cahaya        : ");
-  Serial.print(cahaya);
-  Serial.println(" (nilai ADC)");
-  Serial.print("Kondisi cahaya: ");
-  Serial.println(cahaya < 300 ? "Gelap" : "Terang");
-  Serial.print("Kualitas udara: ");
-  Serial.print(kualitasUdara);
-  Serial.println(" ppm");
-
-  if (kualitasUdara > 350) {
-    Serial.println("Status udara  : Buruk, perlu ventilasi!");
-  } else if (kualitasUdara > 150) {
-    Serial.println("Status udara  : Sedang");
-  } else {
-    Serial.println("Status udara  : Baik");
-  }
-  Serial.println("----------------------");
-}
-
-void cekVersiTerbaru() {
-  Serial.println("Mengecek versi terbaru di GitHub...");
-  WiFiClientSecure client;
-  client.setInsecure();
-
-  HTTPClient http;
-  http.begin(client, versionURL);
-  int httpCode = http.GET();
-
-  if (httpCode == 200) {
-    String versiTerbaru = http.getString();
-    versiTerbaru.trim();
-    Serial.print("Versi terbaru di GitHub: ");
-    Serial.println(versiTerbaru);
-
-    if (versiTerbaru != FIRMWARE_VERSION) {
-      Serial.println(">> Ada update baru! Mulai proses download & flash...");
-      http.end();
-      lakukanUpdate();
-    } else {
-      Serial.println(">> Firmware sudah versi terbaru, tidak perlu update.");
-      http.end();
-    }
-  } else {
-    Serial.print("Gagal mengambil version.txt, kode error: ");
-    Serial.println(httpCode);
-    http.end();
-  }
-}
-
-void lakukanUpdate() {
-  WiFiClientSecure client;
-  client.setInsecure();
-  Serial.println("Mendownload firmware.bin...");
-  httpUpdate.rebootOnUpdate(true);
-
-  t_httpUpdate_return hasil = httpUpdate.update(client, firmwareURL);
-
-  switch (hasil) {
-    case HTTP_UPDATE_FAILED:
-      Serial.printf("Update GAGAL. Error (%d): %s\n",
-                    httpUpdate.getLastError(),
-                    httpUpdate.getLastErrorString().c_str());
-      break;
-    case HTTP_UPDATE_NO_UPDATES:
-      Serial.println("Tidak ada update (harusnya tidak sampai sini).");
-      break;
-    case HTTP_UPDATE_OK:
-      Serial.println("Update BERHASIL! ESP32 akan restart...");
-      break;
   }
 }
