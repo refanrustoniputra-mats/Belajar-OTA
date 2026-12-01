@@ -5,8 +5,8 @@
 #include "version.h"   // FIRMWARE_VERSION dibuat otomatis oleh GitHub Actions
 
 // ---------- PENGATURAN ----------
-const char* ssid     = "MAKER 2026";
-const char* password = "Makerdotindo2026";
+const char* ssid     = "mikro16";
+const char* password = "mikro123";
 
 const char* versionURL  = "https://raw.githubusercontent.com/refanrustoniputra-mats/Belajar-OTA/main/version.txt";
 const char* firmwareURL = "https://raw.githubusercontent.com/refanrustoniputra-mats/Belajar-OTA/main/firmware.bin";
