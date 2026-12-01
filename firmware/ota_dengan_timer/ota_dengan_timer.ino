@@ -11,8 +11,13 @@ const char* password = "Makerdotindo2026";
 const char* versionURL  = "https://raw.githubusercontent.com/refanrustoniputra-mats/Belajar-OTA/main/version.txt";
 const char* firmwareURL = "https://raw.githubusercontent.com/refanrustoniputra-mats/Belajar-OTA/main/firmware.bin";
 
-const unsigned long INTERVAL_BACA_SENSOR = 5UL * 1000UL;       // baca sensor tiap 5 detik
+const unsigned long INTERVAL_BACA_SENSOR = 5UL * 1000UL;        // baca sensor tiap 5 detik
 const unsigned long INTERVAL_CEK_UPDATE  = 1UL * 60UL * 1000UL; // cek OTA tiap 1 menit (demo)
+
+// Batas simulasi (bisa diubah)
+const float BATAS_KERING     = 50.0;  // tanah < 50%  -> Kering
+const float BATAS_BASAH      = 70.0;  // tanah > 70%  -> Basah
+const float BATAS_AIR_RENDAH = 30.0;  // air < 30%    -> peringatan
 // --------------------------------
 
 // Data sensor dummy
@@ -35,9 +40,23 @@ float geser(float nilai, float langkah, float minimum, float maksimum) {
 
 void bacaSensorDummy() {
   kelembapanTanah = geser(kelembapanTanah, 6.0, 10.0, 95.0);
-  levelAir        = geser(levelAir,        4.0,  5.0, 100.0);
+  levelAir        = geser(levelAir,       10.0,  5.0, 100.0); // langkah lebih besar agar peringatan cepat terlihat
   suhuUdara       = geser(suhuUdara,       0.8, 24.0, 36.0);
   kelembapanUdara = geser(kelembapanUdara, 2.0, 40.0, 95.0);
+}
+
+// Klasifikasi kelembapan tanah
+const char* klasifikasiTanah(float nilai) {
+  if (nilai < BATAS_KERING) return "Kering";
+  if (nilai <= BATAS_BASAH) return "Normal";
+  return "Basah";
+}
+
+// Rekomendasi penyiraman
+const char* rekomendasiSiram(float nilai) {
+  if (nilai < BATAS_KERING) return "Penyiraman diperlukan";
+  if (nilai <= BATAS_BASAH) return "Penyiraman tidak diperlukan";
+  return "Penyiraman tidak diperlukan (tanah sudah basah)";
 }
 
 void tampilkanData() {
@@ -49,6 +68,12 @@ void tampilkanData() {
   Serial.printf("Level air penampung: %.1f %%\n", levelAir);
   Serial.printf("Suhu udara         : %.1f C\n", suhuUdara);
   Serial.printf("Kelembapan udara   : %.1f %%\n", kelembapanUdara);
+  Serial.println("---------------------------------");
+  Serial.printf("Kondisi tanah      : %s\n", klasifikasiTanah(kelembapanTanah));
+  Serial.printf("Rekomendasi        : %s\n", rekomendasiSiram(kelembapanTanah));
+  if (levelAir < BATAS_AIR_RENDAH) {
+    Serial.println("PERINGATAN         : Level air penampung RENDAH!");
+  }
   Serial.println("=================================");
 }
 
@@ -59,7 +84,9 @@ void lakukanUpdate() {
   Serial.println("Mendownload firmware.bin...");
   httpUpdate.rebootOnUpdate(true);
 
-  t_httpUpdate_return hasil = httpUpdate.update(client, firmwareURL);
+  // "?t=" membantu menghindari cache lama dari GitHub
+  String url = String(firmwareURL) + "?t=" + String(millis());
+  t_httpUpdate_return hasil = httpUpdate.update(client, url);
 
   switch (hasil) {
     case HTTP_UPDATE_FAILED:
@@ -83,7 +110,6 @@ void cekVersiTerbaru() {
   client.setInsecure();
 
   HTTPClient http;
-  // "?t=" membantu menghindari cache lama dari GitHub
   String url = String(versionURL) + "?t=" + String(millis());
   http.begin(client, url);
   int kode = http.GET();
