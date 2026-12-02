@@ -1,4 +1,17 @@
 #include <FastLED.h>
+#include <WiFi.h>
+#include <HTTPClient.h>
+#include <HTTPUpdate.h>
+#include <WiFiClientSecure.h>
+#include "version.h"   // FIRMWARE_VERSION dibuat otomatis oleh GitHub Actions
+
+// ---------- PENGATURAN ----------
+const char* ssid     = "mikro16";
+const char* password = "mikro123";
+
+const char* versionURL  = "https://raw.githubusercontent.com/refanrustoniputra-mats/Belajar-OTA/main/version.txt";
+const char* firmwareURL = "https://raw.githubusercontent.com/refanrustoniputra-mats/Belajar-OTA/main/firmware.bin";
+
 
 #define LED_PIN 48
 #define NUM_LEDS 1
