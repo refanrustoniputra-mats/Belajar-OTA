@@ -4,7 +4,7 @@ Penyiraman V1:
 #include <HTTPClient.h>
 #include <HTTPUpdate.h>
 #include <WiFiClientSecure.h>
-#include "version.h"   // FIRMWARE_VERSION dibuat otomatis oleh GitHub Actions
+#include "version.h"   // FIRMWARE_VERSION dibuat otomatis oleh GitHub Actionss
 
 // ---------- PENGATURAN ----------
 const char* ssid     = "mikro16";
